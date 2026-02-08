@@ -34,6 +34,10 @@ export type RealTimeGaugeConfig = {
 	 * Show percentage text (default: true)
 	 */
 	showPercentage?: boolean;
+	/**
+	 * Enable debug logging to console
+	 */
+	debug?: boolean;
 };
 
 export class RealTimeGauge {
@@ -70,6 +74,7 @@ export class RealTimeGauge {
 			orientation: config.orientation ?? 'vertical',
 			barSize: config.barSize,
 			showPercentage: config.showPercentage ?? true,
+			debug: config.debug ?? false,
 		};
 
 		this.config.colorThresholds.sort((a, b) => a.threshold - b.threshold);
@@ -101,13 +106,24 @@ export class RealTimeGauge {
 
 	private updateCanvasSize(): void {
 		const dpr = window.devicePixelRatio || 1;
+		if (this.config.debug) {
+			console.log(`║ RealTimeGauge.updateCanvasSize() dpr=${dpr}`);
+		}
 		if (this.config.size === 'fill') {
 			const rect = this.config.canvas.getBoundingClientRect();
 			this.config.canvas.width = rect.width * dpr;
 			this.config.canvas.height = rect.height * dpr;
+			if (this.config.debug) {
+				console.log(`║   size='fill', rect=${rect.width}x${rect.height}, canvas=${this.config.canvas.width}x${this.config.canvas.height}`);
+			}
 		} else {
 			this.config.canvas.width = this.config.size.width * dpr;
 			this.config.canvas.height = this.config.size.height * dpr;
+			if (this.config.debug) {
+				console.log(
+					`║   size=fixed, config=${this.config.size.width}x${this.config.size.height}, canvas=${this.config.canvas.width}x${this.config.canvas.height}`,
+				);
+			}
 		}
 		this.ctx.scale(dpr, dpr);
 	}
@@ -149,7 +165,7 @@ export class RealTimeGauge {
 
 	private renderVertical(width: number, height: number): void {
 		const ctx = this.ctx;
-		const barCount = 10;
+		let barCount = 10; // Default for auto-size
 		const gapRatio = 0.15;
 
 		const barWidth = width * 0.7;
@@ -171,14 +187,38 @@ export class RealTimeGauge {
 			barAreaTop = 0;
 			textY = availableHeight + textHeight / 2;
 		} else {
-			// Fixed bar size
+			// Fixed bar size: Calculate barCount to fill height
 			barHeight = this.config.barSize;
 			gapHeight = barHeight * gapRatio;
-			const totalBarsHeight = barCount * barHeight + (barCount - 1) * gapHeight;
+
 			const textHeight = this.config.showPercentage ? height * 0.15 : 0;
+			const availableHeight = height - textHeight;
+
+			// available = count * bar + (count - 1) * gap
+			// available = count * (bar + gap) - gap
+			// available + gap = count * (bar + gap)
+			// count = (available + gap) / (bar + gap)
+			barCount = Math.floor((availableHeight + gapHeight) / (barHeight + gapHeight));
+			barCount = Math.max(1, barCount); // Ensure at least 1 bar
+
+			const totalBarsHeight = barCount * barHeight + (barCount - 1) * gapHeight;
 			const remainingSpace = height - totalBarsHeight - textHeight;
+
+			// Center the stack of bars in the available space
 			barAreaTop = remainingSpace / 2;
 			textY = barAreaTop + totalBarsHeight + textHeight / 2;
+		}
+
+		if (this.config.debug) {
+			console.log('╔══════════════════════════════════════════════════════════');
+			console.log('║ RealTimeGauge.renderVertical()');
+			console.log(`║ canvas width=${width}, height=${height}`);
+			console.log(`║ barCount=${barCount} (Calculated), gapRatio=${gapRatio}`);
+			console.log(`║ barWidth=${barWidth.toFixed(2)}, barX=${barX.toFixed(2)}`);
+			console.log(`║ barSize (config)=${this.config.barSize}`);
+			console.log(`║ Calculated: barHeight=${barHeight.toFixed(2)}, gapHeight=${gapHeight.toFixed(2)}`);
+			console.log(`║ barAreaTop=${barAreaTop.toFixed(2)}, textY=${textY.toFixed(2)}`);
+			console.log(`║ showPercentage=${this.config.showPercentage}`);
 		}
 
 		const fillRatio = this.currentValue / 100;
@@ -187,6 +227,10 @@ export class RealTimeGauge {
 		for (let i = 0; i < barCount; i++) {
 			const barIndex = barCount - 1 - i;
 			const y = barAreaTop + i * (barHeight + gapHeight);
+
+			if (this.config.debug) {
+				console.log(`║   [${i}] barIndex=${barIndex}, y=${y.toFixed(2)}, fill=${barIndex < barsToFill}`);
+			}
 
 			if (barIndex < barsToFill) {
 				const barValue = ((barIndex + 1) / barCount) * 100;
@@ -197,6 +241,10 @@ export class RealTimeGauge {
 			}
 		}
 
+		if (this.config.debug) {
+			console.log('╚══════════════════════════════════════════════════════════');
+		}
+
 		if (this.config.showPercentage) {
 			this.drawPercentageText(width, height, width / 2, textY);
 		}
@@ -204,7 +252,7 @@ export class RealTimeGauge {
 
 	private renderHorizontal(width: number, height: number): void {
 		const ctx = this.ctx;
-		const barCount = 10;
+		let barCount = 10; // Default for auto-size
 		const gapRatio = 0.15;
 
 		const barHeight = height * 0.7;
@@ -229,11 +277,30 @@ export class RealTimeGauge {
 			// Fixed bar size
 			barWidth = this.config.barSize;
 			gapWidth = barWidth * gapRatio;
-			const totalBarsWidth = barCount * barWidth + (barCount - 1) * gapWidth;
+
 			const textWidth = this.config.showPercentage ? width * 0.2 : 0;
+			const availableWidth = width - textWidth;
+
+			// Calculate max bars that fit
+			barCount = Math.floor((availableWidth + gapWidth) / (barWidth + gapWidth));
+			barCount = Math.max(1, barCount);
+
+			const totalBarsWidth = barCount * barWidth + (barCount - 1) * gapWidth;
 			const remainingSpace = width - totalBarsWidth - textWidth;
+
 			barAreaLeft = remainingSpace / 2;
 			textX = barAreaLeft + totalBarsWidth + textWidth / 2;
+		}
+
+		if (this.config.debug) {
+			console.log('╔══════════════════════════════════════════════════════════');
+			console.log('║ RealTimeGauge.renderHorizontal()');
+			console.log(`║ canvas width=${width}, height=${height}`);
+			console.log(`║ barCount=${barCount} (Calculated), gapRatio=${gapRatio}`);
+			console.log(`║ barHeight=${barHeight.toFixed(2)}, barY=${barY.toFixed(2)}`);
+			console.log(`║ barSize (config)=${this.config.barSize}`);
+			console.log(`║ Calculated: barWidth=${barWidth.toFixed(2)}, gapWidth=${gapWidth.toFixed(2)}`);
+			console.log(`║ barAreaLeft=${barAreaLeft.toFixed(2)}, textX=${textX.toFixed(2)}`);
 		}
 
 		const fillRatio = this.currentValue / 100;
@@ -242,6 +309,10 @@ export class RealTimeGauge {
 		for (let i = 0; i < barCount; i++) {
 			const x = barAreaLeft + i * (barWidth + gapWidth);
 
+			if (this.config.debug) {
+				console.log(`║   [${i}] x=${x.toFixed(2)}, fill=${i < barsToFill}`);
+			}
+
 			if (i < barsToFill) {
 				const barValue = ((i + 1) / barCount) * 100;
 				const color = this.getColorForValue(barValue);
@@ -249,6 +320,10 @@ export class RealTimeGauge {
 				ctx.fillStyle = color;
 				ctx.fillRect(x, barY, barWidth, barHeight);
 			}
+		}
+
+		if (this.config.debug) {
+			console.log('╚══════════════════════════════════════════════════════════');
 		}
 
 		if (this.config.showPercentage) {

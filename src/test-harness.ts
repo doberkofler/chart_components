@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
 		orientation: 'vertical',
 		barSize: 10,
 		showPercentage: true,
+		debug: false,
 	},
 	'cpu-history': {
 		backgroundColor: '#000000',
@@ -48,6 +49,7 @@ const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
 		yAxisPosition: 'left',
 		barColor: '#00ff00',
 		backgroundColor: '#000000',
+		debug: false,
 	},
 };
 
