@@ -17,9 +17,9 @@
 			<div class="sidebar-content">
 				<nav class="nav-section">
 					<h2>Visualizations</h2>
-					<button class="nav-item active" data-chart="nt-chart">NT Style History</button>
-					<button class="nav-item" data-chart="cpu-gauge">Real-time Gauge</button>
-					<button class="nav-item" data-chart="cpu-history">Multi-line History</button>
+					<button class="nav-item active" data-chart="nt-chart">NTChart</button>
+					<button class="nav-item" data-chart="cpu-gauge">RealTimeGauge</button>
+					<button class="nav-item" data-chart="cpu-history">HistoryChart</button>
 				</nav>
 				<nav class="nav-section">
 					<h2>Latest Data</h2>
@@ -30,6 +30,7 @@
 			</div>
 			<div style="padding: 15px; border-top: 1px solid #333;">
 				<button id="toggle" class="btn btn-primary" style="width: 100%;">Start</button>
+				<button id="reset-config" class="btn btn-primary" style="width: 100%; margin-top: 8px;">Reset to Default</button>
 			</div>
 		</aside>
 
@@ -38,7 +39,6 @@
 				<div class="settings-header">
 					<h3>Configuration</h3>
 					<div class="input-row">
-						<button id="reset-config" class="btn btn-outline" style="padding: 4px 10px; font-size: 0.7rem; width: auto;">Reset to Default</button>
 						<div class="input-group">
 							<label for="update-interval">Interval</label>
 							<input type="number" id="update-interval" value="1000" min="50" step="50" class="num-input" />

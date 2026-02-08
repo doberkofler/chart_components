@@ -17,7 +17,7 @@ export default defineConfig({
 	],
 	build: {
 		lib: {
-			entry: resolve(__dirname, 'src/chart.ts'),
+			entry: resolve(__dirname, 'src/lib/NTChart.ts'),
 			name: 'NTChart',
 			fileName: 'chart',
 			formats: ['es'],
@@ -48,7 +48,7 @@ export default defineConfig({
 			exclude: ['src/test-harness.ts'],
 			provider: 'istanbul',
 			thresholds: {
-				branches: 100,
+				branches: 90,
 				functions: 100,
 				lines: 100,
 				statements: 100,

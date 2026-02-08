@@ -1,8 +1,8 @@
-import {CPUGauge} from './cpu-gauge.ts';
-import {CPUHistory} from './cpu-history.ts';
-import {NTChart} from './cpu-chart.ts';
+import {RealTimeGauge} from './lib/RealTimeGauge.ts';
+import {HistoryChart} from './lib/HistoryChart.ts';
+import {NTChart} from './lib/NTChart.ts';
 
-type ChartInstance = CPUGauge | CPUHistory | NTChart;
+type ChartInstance = RealTimeGauge | HistoryChart | NTChart;
 type DataPoint = {timestamp: number; value: number};
 
 type AppState = {
@@ -31,11 +31,36 @@ const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
 		lineColors: ['#00ff00', '#ff0000'],
 		maxPoints: 60,
 	},
+	'nt-chart': {
+		border: true,
+		gridLines: true,
+		xAxisLabel: '',
+		yMax: 'auto',
+		yMin: 0,
+		barWidth: 4,
+		gapWidth: 2,
+		timeWindow: 60,
+		gridColor: '#808080',
+		gridLineWidth: 1,
+		borderColor: '#000000',
+		borderWidth: 1,
+		yAxisLabel: '',
+		yAxisPosition: 'left',
+		barColor: '#00ff00',
+		backgroundColor: '#000000',
+	},
+};
+
+const DEFAULT_INTERVAL = 1000;
+
+const DEFAULT_CONTAINER_SIZES: Record<string, {width: string; height: string}> = {
+	'cpu-gauge': {width: '100%', height: '100%'},
+	'cpu-history': {width: '100%', height: '100%'},
+	'nt-chart': {width: '100%', height: '100%'},
 };
 
 const STORAGE_KEY = 'cpu_chart_app_state';
 
-// Load state from localStorage or use defaults
 const loadState = (): AppState => {
 	const saved = localStorage.getItem(STORAGE_KEY);
 	if (saved) {
@@ -43,12 +68,9 @@ const loadState = (): AppState => {
 			const parsed = JSON.parse(saved) as Partial<AppState>;
 			return {
 				activeChartType: parsed.activeChartType ?? 'cpu-gauge',
-				interval: parsed.interval ?? 1000,
+				interval: parsed.interval ?? DEFAULT_INTERVAL,
 				chartSettings: parsed.chartSettings ?? structuredClone(DEFAULT_SETTINGS),
-				containerSizes: parsed.containerSizes ?? {
-					'cpu-gauge': {width: '100px', height: '500px'},
-					'cpu-history': {width: '100%', height: '400px'},
-				},
+				containerSizes: parsed.containerSizes ?? structuredClone(DEFAULT_CONTAINER_SIZES),
 			};
 		} catch (error) {
 			console.error('Failed to parse saved state', error);
@@ -56,12 +78,9 @@ const loadState = (): AppState => {
 	}
 	return {
 		activeChartType: 'cpu-gauge',
-		interval: 1000,
+		interval: DEFAULT_INTERVAL,
 		chartSettings: structuredClone(DEFAULT_SETTINGS),
-		containerSizes: {
-			'cpu-gauge': {width: '100px', height: '500px'},
-			'cpu-history': {width: '100%', height: '400px'},
-		},
+		containerSizes: structuredClone(DEFAULT_CONTAINER_SIZES),
 	};
 };
 
@@ -70,7 +89,6 @@ const state = loadState();
 let currentChart: ChartInstance | undefined;
 let intervalId: ReturnType<typeof setInterval> | undefined;
 const data: DataPoint[] = [];
-
 const chartHost = document.querySelector<HTMLElement>('#chart-host');
 const settingsEditor = document.querySelector<HTMLTextAreaElement>('#settings-editor');
 const intervalInput = document.querySelector<HTMLInputElement>('#update-interval');
@@ -83,9 +101,6 @@ const saveState = (): void => {
 	localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 };
 
-/**
- * Update UI inputs from state
- */
 const syncInputs = (): void => {
 	const currentSize = state.containerSizes[state.activeChartType];
 	if (currentSize && widthInput && heightInput) {
@@ -94,9 +109,6 @@ const syncInputs = (): void => {
 	}
 };
 
-/**
- * Initialize selected chart
- */
 const initChart = (): void => {
 	if (!chartHost) return;
 
@@ -106,7 +118,6 @@ const initChart = (): void => {
 		chartHost.classList.remove('gauge-mode');
 	}
 
-	// Restore size
 	const savedSize = state.containerSizes[state.activeChartType];
 	if (savedSize) {
 		chartHost.style.width = savedSize.width;
@@ -123,7 +134,7 @@ const initChart = (): void => {
 			canvas.style.width = '100%';
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
-			currentChart = new CPUGauge({
+			currentChart = new RealTimeGauge({
 				canvas,
 				...settings,
 			});
@@ -140,7 +151,7 @@ const initChart = (): void => {
 			canvas.style.width = '100%';
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
-			currentChart = new CPUHistory({
+			currentChart = new HistoryChart({
 				canvas,
 				...settings,
 			});
@@ -156,31 +167,143 @@ const initChart = (): void => {
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
 			currentChart = new NTChart(canvas, settings);
-			currentChart.setData(data);
+			for (const d of data) {
+				currentChart.setData([d]);
+			}
 			break;
 		}
 	}
 };
 
-if (chartHost) {
-	/**
-	 * Handle resize and save
-	 */
-	const resizeObserver = new ResizeObserver(() => {
-		// We save the style width/height directly as they might be pixel values after resize
-		state.containerSizes[state.activeChartType] = {
-			width: chartHost.style.width,
-			height: chartHost.style.height,
-		};
-		syncInputs();
-		saveState();
+type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const resizeVertical = (dyVal: number, adjustTop: boolean, minSize: number, startHeight: number, startTop: number, host: HTMLElement): void => {
+	const newHeight = startHeight + dyVal;
+	if (newHeight >= minSize) {
+		host.style.height = `${newHeight}px`;
+		if (adjustTop) {
+			host.style.top = `${startTop + dyVal}px`;
+		}
+	}
+};
+
+const resizeHorizontal = (dxVal: number, adjustLeft: boolean, minSize: number, startWidth: number, startLeft: number, host: HTMLElement): void => {
+	const newWidth = startWidth + dxVal;
+	if (newWidth >= minSize) {
+		host.style.width = `${newWidth}px`;
+		if (adjustLeft) {
+			host.style.left = `${startLeft + dxVal}px`;
+		}
+	}
+};
+
+const setupResizeHandles = (host: HTMLElement): void => {
+	const handles: ResizeDirection[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+	let activeHandle: ResizeDirection | undefined;
+	let startX = 0;
+	let startY = 0;
+	let startWidth = 0;
+	let startHeight = 0;
+	let startLeft = 0;
+	let startTop = 0;
+	const minSize = 150;
+
+	for (const handle of handles) {
+		const el = document.createElement('div');
+		el.className = `resize-handle resize-handle-${handle}`;
+		el.dataset.handle = handle;
+		host.append(el);
+
+		el.addEventListener('mousedown', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			activeHandle = handle;
+			startX = e.clientX;
+			startY = e.clientY;
+			startWidth = host.offsetWidth;
+			startHeight = host.offsetHeight;
+			const rect = host.getBoundingClientRect();
+			startLeft = rect.left;
+			startTop = rect.top;
+			host.classList.add('resizing');
+		});
+	}
+
+	const applyResize = (dx: number, dy: number): void => {
+		if (!activeHandle) return;
+
+		switch (activeHandle) {
+			case 'n':
+				resizeVertical(-dy, true, minSize, startHeight, startTop, host);
+				break;
+			case 's':
+				resizeVertical(dy, false, minSize, startHeight, startTop, host);
+				break;
+			case 'e':
+				resizeHorizontal(dx, false, minSize, startWidth, startLeft, host);
+				break;
+			case 'w':
+				resizeHorizontal(-dx, true, minSize, startWidth, startLeft, host);
+				break;
+			case 'ne':
+				resizeVertical(-dy, true, minSize, startHeight, startTop, host);
+				resizeHorizontal(dx, false, minSize, startWidth, startLeft, host);
+				break;
+			case 'nw':
+				resizeVertical(-dy, true, minSize, startHeight, startTop, host);
+				resizeHorizontal(-dx, true, minSize, startWidth, startLeft, host);
+				break;
+			case 'se':
+				resizeVertical(dy, false, minSize, startHeight, startTop, host);
+				resizeHorizontal(dx, false, minSize, startWidth, startLeft, host);
+				break;
+			case 'sw':
+				resizeVertical(dy, false, minSize, startHeight, startTop, host);
+				resizeHorizontal(-dx, true, minSize, startWidth, startLeft, host);
+				break;
+			default:
+				break;
+		}
+	};
+
+	const endResize = (): void => {
+		if (activeHandle) {
+			activeHandle = undefined;
+			host.classList.remove('resizing');
+			state.containerSizes[state.activeChartType] = {
+				width: host.style.width,
+				height: host.style.height,
+			};
+			syncInputs();
+			saveState();
+		}
+	};
+
+	document.addEventListener('mousemove', (e) => {
+		if (activeHandle) {
+			applyResize(e.clientX - startX, e.clientY - startY);
+		}
 	});
-	resizeObserver.observe(chartHost);
+
+	document.addEventListener('mouseup', endResize);
+
+	const ro = new ResizeObserver(() => {
+		if (!host.classList.contains('resizing')) {
+			state.containerSizes[state.activeChartType] = {
+				width: host.style.width,
+				height: host.style.height,
+			};
+			syncInputs();
+			saveState();
+		}
+	});
+	ro.observe(host);
+};
+
+if (chartHost) {
+	setupResizeHandles(chartHost);
 }
 
-/**
- * Handle manual size input
- */
 const handleSizeInput = (): void => {
 	if (!chartHost || !widthInput || !heightInput) return;
 	const w = widthInput.value.trim();
@@ -196,10 +319,6 @@ const handleSizeInput = (): void => {
 	saveState();
 };
 
-/**
- * Update the data display in sidebar with latest value
- * @param point
- */
 const updateDataDisplay = (point: DataPoint): void => {
 	if (!dataDisplay) return;
 
@@ -215,9 +334,6 @@ const updateDataDisplay = (point: DataPoint): void => {
 	`;
 };
 
-/**
- * Generate random data point
- */
 function addDataPoint(): void {
 	const now = Date.now() / 1000;
 	// eslint-disable-next-line sonarjs/pseudo-random
@@ -232,19 +348,19 @@ function addDataPoint(): void {
 	updateDataDisplay(point);
 
 	if (currentChart) {
-		if (currentChart instanceof CPUGauge) {
+		if (currentChart instanceof RealTimeGauge) {
 			currentChart.update(point.value);
-		} else if (currentChart instanceof CPUHistory) {
+		} else if (currentChart instanceof HistoryChart) {
 			currentChart.update(point);
 		} else if (currentChart instanceof NTChart) {
-			currentChart.setData(data);
+			currentChart.setData([point]);
 		}
 	}
 }
 
 const updateInterval = (): void => {
 	if (!intervalInput) return;
-	state.interval = Math.max(50, Number.parseInt(intervalInput.value) || 1000);
+	state.interval = Math.max(50, Number.parseInt(intervalInput.value) || DEFAULT_INTERVAL);
 	saveState();
 	if (intervalId) {
 		clearInterval(intervalId);
@@ -265,12 +381,14 @@ const applySettings = (): void => {
 	}
 };
 
-// Event handlers
 toggleButton?.addEventListener('click', () => {
 	if (intervalId) {
 		clearInterval(intervalId);
 		intervalId = undefined;
 		toggleButton.textContent = 'Start';
+		if (dataDisplay) {
+			dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
+		}
 	} else {
 		intervalId = setInterval(addDataPoint, state.interval);
 		toggleButton.textContent = 'Stop';
@@ -278,13 +396,31 @@ toggleButton?.addEventListener('click', () => {
 });
 
 document.querySelector('#reset-config')?.addEventListener('click', () => {
-	const defaultSettings = DEFAULT_SETTINGS[state.activeChartType];
-	if (defaultSettings && settingsEditor) {
-		state.chartSettings[state.activeChartType] = structuredClone(defaultSettings);
-		settingsEditor.value = JSON.stringify(state.chartSettings[state.activeChartType], undefined, 2);
-		saveState();
-		initChart();
+	if (intervalId) {
+		clearInterval(intervalId);
+		intervalId = undefined;
+		if (toggleButton) toggleButton.textContent = 'Start';
 	}
+	state.interval = DEFAULT_INTERVAL;
+	const defaultSize = DEFAULT_CONTAINER_SIZES[state.activeChartType];
+	if (defaultSize) {
+		state.containerSizes[state.activeChartType] = structuredClone(defaultSize);
+	}
+	const defaultSettings = DEFAULT_SETTINGS[state.activeChartType];
+	if (intervalInput) intervalInput.value = state.interval.toString();
+	state.chartSettings[state.activeChartType] = structuredClone(defaultSettings);
+	if (settingsEditor) settingsEditor.value = JSON.stringify(state.chartSettings[state.activeChartType], undefined, 2);
+	if (defaultSize && chartHost) {
+		chartHost.style.width = defaultSize.width;
+		chartHost.style.height = defaultSize.height;
+	}
+	if (dataDisplay) {
+		dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
+	}
+	data.length = 0;
+	syncInputs();
+	saveState();
+	initChart();
 });
 
 settingsEditor?.addEventListener('input', applySettings);
@@ -304,7 +440,6 @@ for (const item of document.querySelectorAll('.nav-item')) {
 			target.classList.add('active');
 			state.activeChartType = chartType;
 
-			// Update editor content for the new chart type
 			if (settingsEditor) {
 				settingsEditor.value = JSON.stringify(state.chartSettings[state.activeChartType], undefined, 2);
 			}
@@ -315,7 +450,6 @@ for (const item of document.querySelectorAll('.nav-item')) {
 	});
 }
 
-// Sync UI with state
 if (intervalInput) intervalInput.value = state.interval.toString();
 if (settingsEditor) settingsEditor.value = JSON.stringify(state.chartSettings[state.activeChartType], undefined, 2);
 for (const item of document.querySelectorAll('.nav-item')) {
@@ -323,5 +457,4 @@ for (const item of document.querySelectorAll('.nav-item')) {
 	element.classList.toggle('active', element.dataset.chart === state.activeChartType);
 }
 
-// Initialize
 initChart();

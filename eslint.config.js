@@ -67,7 +67,7 @@ export default tseslint.config(
 			'jsdoc/require-returns-description': 'off',
 			'jsdoc/require-returns-type': 'off',
 			'jsdoc/tag-lines': 'off',
-			'unicorn/filename-case': ['error', {case: 'kebabCase'}],
+			'unicorn/filename-case': 'off',
 			'unicorn/import-style': 'off',
 			'unicorn/prevent-abbreviations': 'off',
 			'unicorn/switch-case-braces': 'off',
