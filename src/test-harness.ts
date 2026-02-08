@@ -156,9 +156,7 @@ const initChart = (): void => {
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
 			currentChart = new NTChart(canvas, settings);
-			for (const d of data) {
-				currentChart.setData([d]);
-			}
+			currentChart.setData(data);
 			break;
 		}
 	}
@@ -239,7 +237,7 @@ function addDataPoint(): void {
 		} else if (currentChart instanceof CPUHistory) {
 			currentChart.update(point);
 		} else if (currentChart instanceof NTChart) {
-			currentChart.setData([point]);
+			currentChart.setData(data);
 		}
 	}
 }
