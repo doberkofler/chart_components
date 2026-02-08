@@ -1,0 +1,271 @@
+// cpu-gauge.ts
+
+export type CPUGaugeConfig = {
+	/**
+	 * Canvas element to render into
+	 */
+	canvas: HTMLCanvasElement;
+	/**
+	 * Fixed dimensions or 'fill' to match canvas element size
+	 */
+	size?: {width: number; height: number} | 'fill';
+	/**
+	 * Background color (default: #000000)
+	 */
+	backgroundColor?: string;
+	/**
+	 * Text color (default: #00ff00)
+	 */
+	textColor?: string;
+	/**
+	 * Color thresholds from low to high usage
+	 * Default: [{threshold: 70, color: '#00ff00'}, {threshold: 85, color: '#ffff00'}, {threshold: 100, color: '#ff0000'}]
+	 */
+	colorThresholds?: {threshold: number; color: string}[];
+	/**
+	 * Bar orientation (default: 'vertical')
+	 */
+	orientation?: 'vertical' | 'horizontal';
+	/**
+	 * Bar height/width in pixels (default: auto-calculated)
+	 */
+	barSize?: number;
+	/**
+	 * Show percentage text (default: true)
+	 */
+	showPercentage?: boolean;
+};
+
+export class CPUGauge {
+	private ctx: CanvasRenderingContext2D;
+	private config: Required<Omit<CPUGaugeConfig, 'colorThresholds' | 'barSize'>> & {
+		colorThresholds: {threshold: number; color: string}[];
+		barSize: number | undefined;
+	};
+	private currentValue = 0;
+	private resizeObserver?: ResizeObserver;
+
+	/**
+	 * @param config - Configuration options
+	 */
+	constructor(config: CPUGaugeConfig) {
+		const ctx = config.canvas.getContext('2d');
+		if (!ctx) {
+			throw new Error('Failed to get 2D context');
+		}
+		this.ctx = ctx;
+
+		const defaultThresholds = [
+			{threshold: 70, color: '#00ff00'},
+			{threshold: 85, color: '#ffff00'},
+			{threshold: 100, color: '#ff0000'},
+		];
+
+		this.config = {
+			canvas: config.canvas,
+			size: config.size ?? 'fill',
+			backgroundColor: config.backgroundColor ?? '#000000',
+			textColor: config.textColor ?? '#00ff00',
+			colorThresholds: config.colorThresholds ?? defaultThresholds,
+			orientation: config.orientation ?? 'vertical',
+			barSize: config.barSize,
+			showPercentage: config.showPercentage ?? true,
+		};
+
+		this.config.colorThresholds.sort((a, b) => a.threshold - b.threshold);
+
+		this.setupCanvas();
+		this.render();
+	}
+
+	private setupCanvas(): void {
+		if (this.config.size === 'fill') {
+			this.resizeObserver = new ResizeObserver(() => {
+				this._onResize();
+			});
+			this.resizeObserver.observe(this.config.canvas);
+		} else {
+			this.config.canvas.width = this.config.size.width;
+			this.config.canvas.height = this.config.size.height;
+		}
+		this.updateCanvasSize();
+	}
+
+	private _onResize(): void {
+		this.updateCanvasSize();
+		this.render();
+	}
+
+	private updateCanvasSize(): void {
+		const dpr = window.devicePixelRatio || 1;
+		if (this.config.size === 'fill') {
+			const rect = this.config.canvas.getBoundingClientRect();
+			this.config.canvas.width = rect.width * dpr;
+			this.config.canvas.height = rect.height * dpr;
+		} else {
+			this.config.canvas.width = this.config.size.width * dpr;
+			this.config.canvas.height = this.config.size.height * dpr;
+		}
+		this.ctx.scale(dpr, dpr);
+	}
+
+	/**
+	 * Update with single value (0-100)
+	 * @param value - CPU usage percentage
+	 */
+	public update(value: number): void {
+		this.currentValue = Math.max(0, Math.min(100, value));
+		this.render();
+	}
+
+	private getColorForValue(value: number): string {
+		const thresholds = this.config.colorThresholds;
+
+		for (const threshold of thresholds) {
+			if (value <= threshold.threshold) {
+				return threshold.color;
+			}
+		}
+		/* v8 ignore next */
+		return thresholds.at(-1)?.color ?? '#ff0000';
+	}
+
+	private render(): void {
+		const {width, height} = this.config.canvas;
+		const ctx = this.ctx;
+
+		ctx.fillStyle = this.config.backgroundColor;
+		ctx.fillRect(0, 0, width, height);
+
+		if (this.config.orientation === 'vertical') {
+			this.renderVertical(width, height);
+		} else {
+			this.renderHorizontal(width, height);
+		}
+	}
+
+	private renderVertical(width: number, height: number): void {
+		const ctx = this.ctx;
+		const barCount = 10;
+		const gapRatio = 0.15;
+
+		const barWidth = width * 0.7;
+		const barX = (width - barWidth) / 2;
+
+		let barHeight: number;
+		let gapHeight: number;
+		let barAreaTop: number;
+		let textY: number;
+
+		if (this.config.barSize === undefined) {
+			// Auto-calculate bar size to fill height
+			const textHeight = this.config.showPercentage ? height * 0.15 : 0;
+			const availableHeight = height - textHeight;
+			const totalBarUnit = barCount + (barCount - 1) * gapRatio;
+			const barUnit = availableHeight / totalBarUnit;
+			barHeight = barUnit;
+			gapHeight = barUnit * gapRatio;
+			barAreaTop = 0;
+			textY = availableHeight + textHeight / 2;
+		} else {
+			// Fixed bar size
+			barHeight = this.config.barSize;
+			gapHeight = barHeight * gapRatio;
+			const totalBarsHeight = barCount * barHeight + (barCount - 1) * gapHeight;
+			const textHeight = this.config.showPercentage ? height * 0.15 : 0;
+			const remainingSpace = height - totalBarsHeight - textHeight;
+			barAreaTop = remainingSpace / 2;
+			textY = barAreaTop + totalBarsHeight + textHeight / 2;
+		}
+
+		const fillRatio = this.currentValue / 100;
+		const barsToFill = fillRatio * barCount;
+
+		for (let i = 0; i < barCount; i++) {
+			const barIndex = barCount - 1 - i;
+			const y = barAreaTop + i * (barHeight + gapHeight);
+
+			if (barIndex < barsToFill) {
+				const barValue = ((barIndex + 1) / barCount) * 100;
+				const color = this.getColorForValue(barValue);
+
+				ctx.fillStyle = color;
+				ctx.fillRect(barX, y, barWidth, barHeight);
+			}
+		}
+
+		if (this.config.showPercentage) {
+			this.drawPercentageText(width, height, width / 2, textY);
+		}
+	}
+
+	private renderHorizontal(width: number, height: number): void {
+		const ctx = this.ctx;
+		const barCount = 10;
+		const gapRatio = 0.15;
+
+		const barHeight = height * 0.7;
+		const barY = (height - barHeight) / 2;
+
+		let barWidth: number;
+		let gapWidth: number;
+		let barAreaLeft: number;
+		let textX: number;
+
+		if (this.config.barSize === undefined) {
+			// Auto-calculate bar size to fill width
+			const textWidth = this.config.showPercentage ? width * 0.2 : 0;
+			const availableWidth = width - textWidth;
+			const totalBarUnit = barCount + (barCount - 1) * gapRatio;
+			const barUnit = availableWidth / totalBarUnit;
+			barWidth = barUnit;
+			gapWidth = barUnit * gapRatio;
+			barAreaLeft = 0;
+			textX = availableWidth + textWidth / 2;
+		} else {
+			// Fixed bar size
+			barWidth = this.config.barSize;
+			gapWidth = barWidth * gapRatio;
+			const totalBarsWidth = barCount * barWidth + (barCount - 1) * gapWidth;
+			const textWidth = this.config.showPercentage ? width * 0.2 : 0;
+			const remainingSpace = width - totalBarsWidth - textWidth;
+			barAreaLeft = remainingSpace / 2;
+			textX = barAreaLeft + totalBarsWidth + textWidth / 2;
+		}
+
+		const fillRatio = this.currentValue / 100;
+		const barsToFill = fillRatio * barCount;
+
+		for (let i = 0; i < barCount; i++) {
+			const x = barAreaLeft + i * (barWidth + gapWidth);
+
+			if (i < barsToFill) {
+				const barValue = ((i + 1) / barCount) * 100;
+				const color = this.getColorForValue(barValue);
+
+				ctx.fillStyle = color;
+				ctx.fillRect(x, barY, barWidth, barHeight);
+			}
+		}
+
+		if (this.config.showPercentage) {
+			this.drawPercentageText(width, height, textX, height / 2);
+		}
+	}
+
+	private drawPercentageText(width: number, height: number, x: number, y: number): void {
+		const ctx = this.ctx;
+		const fontSize = Math.min(width, height) * 0.15;
+
+		ctx.fillStyle = this.config.textColor;
+		ctx.font = `bold ${fontSize}px monospace`;
+		ctx.textAlign = this.config.orientation === 'vertical' ? 'center' : 'left';
+		ctx.textBaseline = 'middle';
+
+		ctx.fillText(`${Math.round(this.currentValue)}%`, x, y);
+	}
+
+	public destroy(): void {
+		this.resizeObserver?.disconnect();
+	}
+}

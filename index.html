@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>CPU Charts - Proactive Dashboard</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+		<link rel="stylesheet" href="src/style.css" />
+	</head>
+	<body>
+		<aside class="sidebar">
+			<div class="sidebar-header">
+				<h1>CPU Monitor</h1>
+			</div>
+			<div class="sidebar-content">
+				<nav class="nav-section">
+					<h2>Visualizations</h2>
+					<button class="nav-item active" data-chart="nt-chart">NT Style History</button>
+					<button class="nav-item" data-chart="cpu-gauge">Real-time Gauge</button>
+					<button class="nav-item" data-chart="cpu-history">Multi-line History</button>
+				</nav>
+				<nav class="nav-section">
+					<h2>Latest Data</h2>
+					<div id="data-display" class="data-display">
+						<span class="data-placeholder">No data yet</span>
+					</div>
+				</nav>
+			</div>
+			<div style="padding: 15px; border-top: 1px solid #333;">
+				<button id="toggle" class="btn btn-primary" style="width: 100%;">Start</button>
+			</div>
+		</aside>
+
+		<main class="main-content">
+			<section class="settings-pane">
+				<div class="settings-header">
+					<h3>Configuration</h3>
+					<div class="input-row">
+						<button id="reset-config" class="btn btn-outline" style="padding: 4px 10px; font-size: 0.7rem; width: auto;">Reset to Default</button>
+						<div class="input-group">
+							<label for="update-interval">Interval</label>
+							<input type="number" id="update-interval" value="1000" min="50" step="50" class="num-input" />
+						</div>
+						<div class="input-group">
+							<label for="container-width">W</label>
+							<input type="text" id="container-width" class="num-input" />
+						</div>
+						<div class="input-group">
+							<label for="container-height">H</label>
+							<input type="text" id="container-height" class="num-input" />
+						</div>
+					</div>
+				</div>
+				<textarea id="settings-editor" class="json-editor" spellcheck="false"></textarea>
+			</section>
+
+			<section class="chart-stage">
+				<div class="chart-container" id="chart-host"></div>
+			</section>
+		</main>
+
+		<script type="module" src="/src/test-harness.ts"></script>
+	</body>
+</html>

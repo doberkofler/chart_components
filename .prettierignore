@@ -1,0 +1,11 @@
+# Ignore all Markdown files
+*.md
+
+.vscode
+data
+coverage
+doc
+node_modules
+dist
+**/*.json
+temp
