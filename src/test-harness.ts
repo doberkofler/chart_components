@@ -168,7 +168,7 @@ const initChart = (): void => {
 			chartHost.append(canvas);
 			currentChart = new NTChart(canvas, settings);
 			for (const d of data) {
-				currentChart.setData([d]);
+				currentChart.update(d);
 			}
 			break;
 		}
@@ -353,7 +353,7 @@ function addDataPoint(): void {
 		} else if (currentChart instanceof HistoryChart) {
 			currentChart.update(point);
 		} else if (currentChart instanceof NTChart) {
-			currentChart.setData([point]);
+			currentChart.update(point);
 		}
 	}
 }
