@@ -17,7 +17,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should initialize and render', () => {
-		const gauge = new RealTimeGauge({canvas});
+		const gauge = new RealTimeGauge(canvas);
 		expect(gauge).toBeDefined();
 
 		const ctx = (gauge as unknown as {ctx: CanvasRenderingContext2D}).ctx;
@@ -29,7 +29,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle different color thresholds', () => {
-		const gauge = new RealTimeGauge({canvas});
+		const gauge = new RealTimeGauge(canvas);
 		const ctx = (gauge as unknown as {ctx: CanvasRenderingContext2D}).ctx;
 
 		// Green threshold (<= 70)
@@ -48,8 +48,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should respect custom colors', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			backgroundColor: '#111111',
 			textColor: '#222222',
 		});
@@ -63,13 +62,12 @@ describe('CPUGauge', () => {
 	it('should throw error if 2D context is not available', () => {
 		const mockCanvas = document.createElement('canvas');
 		vi.spyOn(mockCanvas, 'getContext').mockReturnValue(undefined as unknown as CanvasRenderingContext2D);
-		expect(() => new RealTimeGauge({canvas: mockCanvas})).toThrow('Failed to get 2D context');
+		expect(() => new RealTimeGauge(mockCanvas)).toThrow('Failed to get 2D context');
 	});
 
 	it('should handle fixed size', () => {
 		const dpr = window.devicePixelRatio || 1;
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			size: {width: 300, height: 400},
 		});
 		expect(canvas.width).toBe(300 * dpr);
@@ -78,8 +76,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle horizontal orientation', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			orientation: 'horizontal',
 		});
 		gauge.update(50);
@@ -88,8 +85,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should respect barSize in vertical orientation', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			orientation: 'vertical',
 			barSize: 20,
 		});
@@ -99,8 +95,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should respect barSize in horizontal orientation', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			orientation: 'horizontal',
 			barSize: 30,
 		});
@@ -110,8 +105,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle showPercentage: false', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			showPercentage: false,
 		});
 		gauge.update(50);
@@ -120,8 +114,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle custom thresholds', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			colorThresholds: [{threshold: 50, color: '#ff00ff'}],
 		});
 		gauge.update(40);
@@ -132,8 +125,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle empty thresholds', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			colorThresholds: [],
 		});
 		gauge.update(50);
@@ -142,8 +134,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle resize when size is fill', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			size: 'fill',
 		});
 		(gauge as unknown as {_onResize: () => void})._onResize();
@@ -152,8 +143,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should initialize with fill size and setup resize observer', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			size: 'fill',
 		});
 		expect(gauge).toBeDefined();
@@ -161,8 +151,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle value at exact threshold', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			colorThresholds: [
 				{threshold: 70, color: '#00ff00'},
 				{threshold: 85, color: '#ffff00'},
@@ -174,8 +163,7 @@ describe('CPUGauge', () => {
 	});
 
 	it('should handle value just below threshold', () => {
-		const gauge = new RealTimeGauge({
-			canvas,
+		const gauge = new RealTimeGauge(canvas, {
 			colorThresholds: [
 				{threshold: 70, color: '#00ff00'},
 				{threshold: 85, color: '#ffff00'},

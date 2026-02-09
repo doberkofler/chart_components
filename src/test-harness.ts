@@ -8,8 +8,9 @@ type DataPoint = {timestamp: number; value: number};
 type AppState = {
 	activeChartType: string;
 	interval: number;
+	globalDebug: boolean;
 	chartSettings: Record<string, unknown>;
-	containerSizes: Record<string, {width: string; height: string}>;
+	containerSizes: Record<string, {width: string; height: string; top: string; left: string}>;
 };
 
 const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
@@ -24,7 +25,6 @@ const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
 		orientation: 'vertical',
 		barSize: 10,
 		showPercentage: true,
-		debug: false,
 	},
 	'cpu-history': {
 		backgroundColor: '#000000',
@@ -49,16 +49,15 @@ const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
 		yAxisPosition: 'left',
 		barColor: '#00ff00',
 		backgroundColor: '#000000',
-		debug: false,
 	},
 };
 
 const DEFAULT_INTERVAL = 1000;
 
-const DEFAULT_CONTAINER_SIZES: Record<string, {width: string; height: string}> = {
-	'cpu-gauge': {width: '100%', height: '100%'},
-	'cpu-history': {width: '100%', height: '100%'},
-	'nt-chart': {width: '100%', height: '100%'},
+const DEFAULT_CONTAINER_SIZES: Record<string, {width: string; height: string; top: string; left: string}> = {
+	'cpu-gauge': {width: '400px', height: '300px', top: 'calc(50% - 150px)', left: 'calc(50% - 200px)'},
+	'cpu-history': {width: '400px', height: '300px', top: 'calc(50% - 150px)', left: 'calc(50% - 200px)'},
+	'nt-chart': {width: '400px', height: '300px', top: 'calc(50% - 150px)', left: 'calc(50% - 200px)'},
 };
 
 const STORAGE_KEY = 'cpu_chart_app_state';
@@ -71,6 +70,7 @@ const loadState = (): AppState => {
 			return {
 				activeChartType: parsed.activeChartType ?? 'cpu-gauge',
 				interval: parsed.interval ?? DEFAULT_INTERVAL,
+				globalDebug: parsed.globalDebug ?? false,
 				chartSettings: parsed.chartSettings ?? structuredClone(DEFAULT_SETTINGS),
 				containerSizes: parsed.containerSizes ?? structuredClone(DEFAULT_CONTAINER_SIZES),
 			};
@@ -81,6 +81,7 @@ const loadState = (): AppState => {
 	return {
 		activeChartType: 'cpu-gauge',
 		interval: DEFAULT_INTERVAL,
+		globalDebug: false,
 		chartSettings: structuredClone(DEFAULT_SETTINGS),
 		containerSizes: structuredClone(DEFAULT_CONTAINER_SIZES),
 	};
@@ -94,6 +95,7 @@ const data: DataPoint[] = [];
 const chartHost = document.querySelector<HTMLElement>('#chart-host');
 const settingsEditor = document.querySelector<HTMLTextAreaElement>('#settings-editor');
 const intervalInput = document.querySelector<HTMLInputElement>('#update-interval');
+const globalDebugInput = document.querySelector<HTMLInputElement>('#global-debug');
 const widthInput = document.querySelector<HTMLInputElement>('#container-width');
 const heightInput = document.querySelector<HTMLInputElement>('#container-height');
 const toggleButton = document.querySelector<HTMLButtonElement>('#toggle');
@@ -105,9 +107,12 @@ const saveState = (): void => {
 
 const syncInputs = (): void => {
 	const currentSize = state.containerSizes[state.activeChartType];
-	if (currentSize && widthInput && heightInput) {
-		widthInput.value = currentSize.width;
-		heightInput.value = currentSize.height;
+	if (currentSize) {
+		if (widthInput) widthInput.value = currentSize.width;
+		if (heightInput) heightInput.value = currentSize.height;
+	}
+	if (globalDebugInput) {
+		globalDebugInput.checked = state.globalDebug;
 	}
 };
 
@@ -124,10 +129,21 @@ const initChart = (): void => {
 	if (savedSize) {
 		chartHost.style.width = savedSize.width;
 		chartHost.style.height = savedSize.height;
+		chartHost.style.top = savedSize.top;
+		chartHost.style.left = savedSize.left;
 		syncInputs();
 	}
 
-	const settings = state.chartSettings[state.activeChartType] as Record<string, unknown>;
+	// Ensure debug flag is synced
+	const baseSettings = state.chartSettings[state.activeChartType] as Record<string, unknown> & {debug?: boolean};
+	baseSettings.debug = state.globalDebug;
+
+	// Update editor if it's the current one
+	if (settingsEditor) {
+		settingsEditor.value = JSON.stringify(baseSettings, undefined, 2);
+	}
+
+	const settings = baseSettings;
 
 	switch (state.activeChartType) {
 		case 'cpu-gauge': {
@@ -136,10 +152,7 @@ const initChart = (): void => {
 			canvas.style.width = '100%';
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
-			currentChart = new RealTimeGauge({
-				canvas,
-				...settings,
-			});
+			currentChart = new RealTimeGauge(canvas, settings);
 			if (data.length > 0) {
 				const lastPoint = data.at(-1);
 				if (lastPoint) {
@@ -153,10 +166,7 @@ const initChart = (): void => {
 			canvas.style.width = '100%';
 			canvas.style.height = '100%';
 			chartHost.append(canvas);
-			currentChart = new HistoryChart({
-				canvas,
-				...settings,
-			});
+			currentChart = new HistoryChart(canvas, settings);
 			for (const d of data) {
 				currentChart.update(d);
 			}
@@ -184,7 +194,7 @@ const resizeVertical = (dyVal: number, adjustTop: boolean, minSize: number, star
 	if (newHeight >= minSize) {
 		host.style.height = `${newHeight}px`;
 		if (adjustTop) {
-			host.style.top = `${startTop + dyVal}px`;
+			host.style.top = `${startTop - dyVal}px`;
 		}
 	}
 };
@@ -194,7 +204,7 @@ const resizeHorizontal = (dxVal: number, adjustLeft: boolean, minSize: number, s
 	if (newWidth >= minSize) {
 		host.style.width = `${newWidth}px`;
 		if (adjustLeft) {
-			host.style.left = `${startLeft + dxVal}px`;
+			host.style.left = `${startLeft - dxVal}px`;
 		}
 	}
 };
@@ -224,15 +234,17 @@ const setupResizeHandles = (host: HTMLElement): void => {
 			startY = e.clientY;
 			startWidth = host.offsetWidth;
 			startHeight = host.offsetHeight;
-			const rect = host.getBoundingClientRect();
-			startLeft = rect.left;
-			startTop = rect.top;
+			startLeft = host.offsetLeft;
+			startTop = host.offsetTop;
 			host.classList.add('resizing');
 		});
 	}
 
 	const applyResize = (dx: number, dy: number): void => {
 		if (!activeHandle) return;
+
+		console.log(`[Debug Resize] Handle: ${activeHandle}, dx: ${dx}, dy: ${dy}`);
+		console.log(`[Debug Resize] Start: ${startWidth}x${startHeight} at (${startLeft}, ${startTop})`);
 
 		switch (activeHandle) {
 			case 'n':
@@ -275,6 +287,8 @@ const setupResizeHandles = (host: HTMLElement): void => {
 			state.containerSizes[state.activeChartType] = {
 				width: host.style.width,
 				height: host.style.height,
+				top: host.style.top,
+				left: host.style.left,
 			};
 			syncInputs();
 			saveState();
@@ -294,6 +308,8 @@ const setupResizeHandles = (host: HTMLElement): void => {
 			state.containerSizes[state.activeChartType] = {
 				width: host.style.width,
 				height: host.style.height,
+				top: host.style.top,
+				left: host.style.left,
 			};
 			syncInputs();
 			saveState();
@@ -317,6 +333,8 @@ const handleSizeInput = (): void => {
 	state.containerSizes[state.activeChartType] = {
 		width: chartHost.style.width,
 		height: chartHost.style.height,
+		top: chartHost.style.top,
+		left: chartHost.style.left,
 	};
 	saveState();
 };
@@ -370,11 +388,34 @@ const updateInterval = (): void => {
 	}
 };
 
+const updateGlobalDebug = (): void => {
+	if (!globalDebugInput) return;
+	state.globalDebug = globalDebugInput.checked;
+
+	// Also update the current chart settings to reflect this change immediately in the JSON view
+	const currentSettings = state.chartSettings[state.activeChartType] as Record<string, unknown> & {debug?: boolean};
+	currentSettings.debug = state.globalDebug;
+	if (settingsEditor) {
+		settingsEditor.value = JSON.stringify(currentSettings, undefined, 2);
+	}
+
+	saveState();
+	initChart();
+};
+
 const applySettings = (): void => {
 	if (!settingsEditor) return;
 	try {
-		const newSettings = JSON.parse(settingsEditor.value) as Record<string, unknown>;
+		const newSettings = JSON.parse(settingsEditor.value) as Record<string, unknown> & {debug?: boolean};
 		state.chartSettings[state.activeChartType] = newSettings;
+
+		// If user manually edits debug in JSON, should we update global toggle?
+		// Probably yes for consistency.
+		if (typeof newSettings.debug === 'boolean' && globalDebugInput) {
+			state.globalDebug = newSettings.debug;
+			globalDebugInput.checked = state.globalDebug;
+		}
+
 		saveState();
 		initChart();
 		settingsEditor.style.borderColor = '#444';
@@ -415,6 +456,8 @@ document.querySelector('#reset-config')?.addEventListener('click', () => {
 	if (defaultSize && chartHost) {
 		chartHost.style.width = defaultSize.width;
 		chartHost.style.height = defaultSize.height;
+		chartHost.style.top = defaultSize.top;
+		chartHost.style.left = defaultSize.left;
 	}
 	if (dataDisplay) {
 		dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
@@ -429,6 +472,7 @@ settingsEditor?.addEventListener('input', applySettings);
 intervalInput?.addEventListener('change', updateInterval);
 widthInput?.addEventListener('change', handleSizeInput);
 heightInput?.addEventListener('change', handleSizeInput);
+globalDebugInput?.addEventListener('change', updateGlobalDebug);
 
 for (const item of document.querySelectorAll('.nav-item')) {
 	item.addEventListener('click', (event) => {

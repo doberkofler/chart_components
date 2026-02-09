@@ -184,4 +184,23 @@ describe('NTChart', () => {
 		expect(chart).toBeDefined();
 		chart.destroy();
 	});
+
+	it('should handle debug mode', () => {
+		const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {
+			// Mock implementation
+		});
+		const chart = new NTChart(canvas, {
+			debug: true,
+			barWidth: 4,
+			gapWidth: 2,
+		});
+
+		chart.setData([
+			{timestamp: Date.now() / 1000 - 1, value: 50},
+			{timestamp: Date.now() / 1000, value: 100},
+		]);
+
+		expect(consoleSpy).toHaveBeenCalled();
+		chart.destroy();
+	});
 });

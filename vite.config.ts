@@ -45,7 +45,6 @@ export default defineConfig({
 		},
 		coverage: {
 			include: ['src/**/*.ts'],
-			exclude: ['src/test-harness.ts'],
 			provider: 'istanbul',
 			thresholds: {
 				branches: 90,

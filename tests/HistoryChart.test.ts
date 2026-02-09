@@ -17,7 +17,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should initialize and render grid', () => {
-		const history = new HistoryChart({canvas});
+		const history = new HistoryChart(canvas);
 		expect(history).toBeDefined();
 
 		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;
@@ -29,7 +29,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should draw lines when data is provided', () => {
-		const history = new HistoryChart({canvas, lineColors: ['#ff0000']});
+		const history = new HistoryChart(canvas, {lineColors: ['#ff0000']});
 		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;
 		const lineToSpy = vi.spyOn(ctx, 'lineTo');
 
@@ -43,8 +43,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should support multi-cpu data', () => {
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			lineColors: ['#00ff00', '#0000ff'],
 		});
 		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;
@@ -58,7 +57,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should respect maxPoints', () => {
-		const history = new HistoryChart({canvas, maxPoints: 2});
+		const history = new HistoryChart(canvas, {maxPoints: 2});
 		history.update({timestamp: 1000, value: 10});
 		history.update({timestamp: 1001, value: 20});
 		history.update({timestamp: 1002, value: 30});
@@ -72,8 +71,7 @@ describe('CPUHistory', () => {
 
 	it('should handle fixed size', () => {
 		const dpr = window.devicePixelRatio || 1;
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			size: {width: 500, height: 300},
 		});
 		expect(canvas.width).toBe(500 * dpr);
@@ -84,12 +82,11 @@ describe('CPUHistory', () => {
 	it('should throw error if 2D context is not available', () => {
 		const mockCanvas = document.createElement('canvas');
 		vi.spyOn(mockCanvas, 'getContext').mockReturnValue(undefined as unknown as CanvasRenderingContext2D);
-		expect(() => new HistoryChart({canvas: mockCanvas})).toThrow('Failed to get 2D context');
+		expect(() => new HistoryChart(mockCanvas)).toThrow('Failed to get 2D context');
 	});
 
 	it('should handle resize when size is fill', () => {
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			size: 'fill',
 		});
 		(history as unknown as {_onResize: () => void})._onResize();
@@ -99,8 +96,7 @@ describe('CPUHistory', () => {
 
 	it('should initialize with fixed size and call setupCanvas', () => {
 		const dpr = window.devicePixelRatio || 1;
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			size: {width: 500, height: 300},
 		});
 		expect(canvas.width).toBe(500 * dpr);
@@ -109,7 +105,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should update with single data point', () => {
-		const history = new HistoryChart({canvas});
+		const history = new HistoryChart(canvas);
 		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;
 		const renderSpy = vi.spyOn(ctx, 'fillRect');
 
@@ -120,8 +116,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should initialize and call setupCanvas with fill size', () => {
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			size: 'fill',
 		});
 		expect(history).toBeDefined();
@@ -129,8 +124,7 @@ describe('CPUHistory', () => {
 	});
 
 	it('should render grid lines', () => {
-		const history = new HistoryChart({
-			canvas,
+		const history = new HistoryChart(canvas, {
 			gridColor: '#ff0000',
 		});
 		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;

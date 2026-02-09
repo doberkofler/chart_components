@@ -1,7 +1,6 @@
 // cpu-history.ts
 
-export type HistoryConfig = {
-	canvas: HTMLCanvasElement;
+export type HistoryChartOptions = {
 	size?: {width: number; height: number} | 'fill';
 	/**
 	 * Max data points to display (default: 60)
@@ -19,7 +18,14 @@ export type HistoryConfig = {
 	 * Line colors for multiple CPUs (default: ['#00ff00', '#ff0000'])
 	 */
 	lineColors?: string[];
+	/**
+	 * Enable debug logging to console
+	 */
+	debug?: boolean;
 };
+
+// Kept for backward compatibility if needed, though we are refactoring
+export type HistoryConfig = HistoryChartOptions & {canvas: HTMLCanvasElement};
 
 export type HistoryDataPoint = {
 	timestamp: number;
@@ -33,26 +39,29 @@ export type MultiCPUDataPoint = {
 
 export class HistoryChart {
 	private ctx: CanvasRenderingContext2D;
-	private config: Required<HistoryConfig>;
+	private canvas: HTMLCanvasElement;
+	private config: Required<HistoryChartOptions>;
 	private dataPoints: MultiCPUDataPoint[] = [];
 	private resizeObserver?: ResizeObserver;
 
 	/**
-	 * @param config - Configuration options
+	 * @param canvas - Canvas element to render into
+	 * @param options - Configuration options
 	 */
-	constructor(config: HistoryConfig) {
-		const ctx = config.canvas.getContext('2d');
+	constructor(canvas: HTMLCanvasElement, options: HistoryChartOptions = {}) {
+		const ctx = canvas.getContext('2d');
 		if (!ctx) {
 			throw new Error('Failed to get 2D context');
 		}
 		this.ctx = ctx;
+		this.canvas = canvas;
 		this.config = {
-			canvas: config.canvas,
-			size: config.size ?? 'fill',
-			maxPoints: config.maxPoints ?? 60,
-			backgroundColor: config.backgroundColor ?? '#000000',
-			gridColor: config.gridColor ?? '#00ff00',
-			lineColors: config.lineColors ?? ['#00ff00', '#ff0000'],
+			size: options.size ?? 'fill',
+			maxPoints: options.maxPoints ?? 60,
+			backgroundColor: options.backgroundColor ?? '#000000',
+			gridColor: options.gridColor ?? '#00ff00',
+			lineColors: options.lineColors ?? ['#00ff00', '#ff0000'],
+			debug: options.debug ?? false,
 		};
 
 		this.setupCanvas();
@@ -67,15 +76,18 @@ export class HistoryChart {
 					this._onResize();
 				},
 			);
-			this.resizeObserver.observe(this.config.canvas);
+			this.resizeObserver.observe(this.canvas);
 		} else {
-			this.config.canvas.width = this.config.size.width;
-			this.config.canvas.height = this.config.size.height;
+			this.canvas.width = this.config.size.width;
+			this.canvas.height = this.config.size.height;
 		}
 		this.updateCanvasSize();
 	}
 
 	private _onResize(): void {
+		if (this.config.debug) {
+			console.log('║ HistoryChart._onResize()');
+		}
 		this.updateCanvasSize();
 		this.render();
 	}
@@ -83,12 +95,18 @@ export class HistoryChart {
 	private updateCanvasSize(): void {
 		const dpr = window.devicePixelRatio || 1;
 		if (this.config.size === 'fill') {
-			const rect = this.config.canvas.getBoundingClientRect();
-			this.config.canvas.width = rect.width * dpr;
-			this.config.canvas.height = rect.height * dpr;
+			const rect = this.canvas.getBoundingClientRect();
+			this.canvas.width = rect.width * dpr;
+			this.canvas.height = rect.height * dpr;
+			if (this.config.debug) {
+				console.log(`║ HistoryChart.updateCanvasSize(): size='fill', rect=${rect.width}x${rect.height}, dpr=${dpr}`);
+			}
 		} else {
-			this.config.canvas.width = this.config.size.width * dpr;
-			this.config.canvas.height = this.config.size.height * dpr;
+			this.canvas.width = this.config.size.width * dpr;
+			this.canvas.height = this.config.size.height * dpr;
+			if (this.config.debug) {
+				console.log(`║ HistoryChart.updateCanvasSize(): size=fixed, config=${this.config.size.width}x${this.config.size.height}, dpr=${dpr}`);
+			}
 		}
 		this.ctx.scale(dpr, dpr);
 	}
@@ -106,6 +124,11 @@ export class HistoryChart {
 	 * @param dataPoint - Multi-CPU data point
 	 */
 	public updateMulti(dataPoint: MultiCPUDataPoint): void {
+		if (this.config.debug) {
+			console.log(
+				`║ HistoryChart.updateMulti(): timestamp=${dataPoint.timestamp}, values=[${dataPoint.values.join(', ')}], currentPoints=${this.dataPoints.length}`,
+			);
+		}
 		this.dataPoints.push(dataPoint);
 		if (this.dataPoints.length > this.config.maxPoints) {
 			this.dataPoints.shift();
@@ -114,8 +137,12 @@ export class HistoryChart {
 	}
 
 	private render(): void {
-		const {width, height} = this.config.canvas;
+		const {width, height} = this.canvas;
 		const ctx = this.ctx;
+
+		if (this.config.debug) {
+			console.log(`║ HistoryChart.render(): canvas=${width}x${height}`);
+		}
 
 		// Clear
 		ctx.fillStyle = this.config.backgroundColor;

@@ -88,216 +88,148 @@ type PartialChartOptions = Partial<ChartOptions>;
  * NT-style time series chart component
  * Mimics Windows NT Task Manager CPU usage chart with scrolling green bars
  *
- * Features:
- * - Bars scroll right-to-left as new data arrives
- * - Configurable grid, border, colors, and dimensions
- * - Auto-scaling or fixed Y-axis range
- * - Time-windowed data display
- * - High-DPI display support
- *
- * @example
- * ```typescript
- * const canvas = document.getElementById('chart') as HTMLCanvasElement;
- * const chart = new NTChart(canvas, {
- *   border: true,
- *   gridLines: true,
- *   yMax: 100,
- *   barWidth: 3,
- *   gapWidth: 1,
- *   timeWindow: 60
- * });
- *
- * chart.setData([
- *   {timestamp: Date.now() / 1000, value: 45.2}
- * ]);
- * ```
+ * @public
  */
 export class NTChart {
-	/** Merged configuration options */
-	private readonly options: ChartOptions;
-	/** Current time series data */
-	private data: DataPoint[];
-	/** Canvas element for rendering */
-	private readonly canvas: HTMLCanvasElement;
-	/** 2D rendering context */
 	private ctx: CanvasRenderingContext2D;
-	/** Current canvas width in pixels */
-	private width: number;
-	/** Current canvas height in pixels */
-	private height: number;
+	private canvas: HTMLCanvasElement;
+	private options: ChartOptions;
+	private data: DataPoint[] = [];
+	private width = 0;
+	private height = 0;
+	private resizeObserver?: ResizeObserver;
 
 	/**
-	 * Create new NT chart instance
+	 * Default chart options
 	 *
-	 * @param canvas - HTMLCanvasElement to render chart into
-	 * @param options - Configuration options (all optional, see ChartOptions type)
-	 * @param options.border - Show border around chart (default: true)
-	 * @param options.gridLines - Show grid lines (default: true)
-	 * @param options.xAxisLabel - X-axis label text (default: '')
-	 * @param options.yMax - Y-axis max value or 'auto' (default: 'auto')
-	 * @param options.yMin - Y-axis min value (default: 0)
-	 * @param options.barWidth - Bar width in pixels (default: 4)
-	 * @param options.gapWidth - Gap between bars in pixels (default: 2)
-	 * @param options.timeWindow - Time window in seconds (default: 60)
-	 * @param options.gridColor - Grid line color (default: '#808080')
-	 * @param options.gridLineWidth - Grid line width (default: 1)
-	 * @param options.borderColor - Border color (default: '#000000')
-	 * @param options.borderWidth - Border width in pixels (default: 1)
-	 * @param options.yAxisLabel - Y-axis label text (default: '')
-	 * @param options.yAxisPosition - Y-axis label position (default: 'left')
-	 * @param options.width - Fixed width or null for canvas (default: null)
-	 * @param options.height - Fixed height or null for canvas (default: null)
-	 * @param options.barColor - Bar color (default: '#00ff00')
-	 * @param options.backgroundColor - Background color (default: '#000000')
-	 * @throws {Error} If 2D context is unavailable
+	 * @private
 	 */
-	constructor(canvas: HTMLCanvasElement, options: PartialChartOptions = {}) {
-		const ctx = canvas.getContext('2d');
+	private readonly defaultOptions: ChartOptions = {
+		border: true,
+		gridLines: true,
+		xAxisLabel: '',
+		yMax: 'auto',
+		yMin: 0,
+		barWidth: 4,
+		gapWidth: 2,
+		timeWindow: 60,
+		gridColor: '#008000',
+		gridLineWidth: 1,
+		borderColor: '#ffffff',
+		borderWidth: 1,
+		yAxisLabel: '',
+		yAxisPosition: 'left',
+		width: undefined,
+		height: undefined,
+		barColor: '#00ff00',
+		backgroundColor: '#000000',
+		debug: false,
+	};
 
-		if (!ctx) {
+	/**
+	 * Create a new NTChart instance
+	 *
+	 * @param canvas - The HTML5 canvas element to render onto
+	 * @param options - Optional configuration to override defaults
+	 * @throws {Error} if canvas context cannot be acquired
+	 */
+	public constructor(canvas: HTMLCanvasElement, options: PartialChartOptions = {}) {
+		this.canvas = canvas;
+		const context = canvas.getContext('2d');
+		if (!context) {
 			throw new Error('Failed to get 2D context');
 		}
+		this.ctx = context;
 
-		this.canvas = canvas;
-		this.ctx = ctx;
-		this.options = {
-			border: true,
-			gridLines: true,
-			xAxisLabel: '',
-			yMax: 'auto',
-			yMin: 0,
-			barWidth: 4,
-			gapWidth: 2,
-			timeWindow: 60,
-			gridColor: '#808080',
-			gridLineWidth: 1,
-			borderColor: '#000000',
-			borderWidth: 1,
-			yAxisLabel: '',
-			yAxisPosition: 'left',
-			width: undefined,
-			height: undefined,
-			barColor: '#00ff00',
-			backgroundColor: '#000000',
-			debug: false,
-			...options,
-		};
+		this.options = {...this.defaultOptions, ...options};
 
-		this.data = [];
-		this.width = 0;
-		this.height = 0;
-
-		this._resize();
+		this._init();
 	}
 
 	/**
-	 * Resize canvas to dimensions or fixed size
-	 * Handles device pixel ratio for sharp rendering on high-DPI displays
-	 * Sets both CSS display size and internal canvas resolution
+	 * Initialize the chart, setup resize observer
+	 *
+	 * @private
+	 */
+	private _init(): void {
+		this._resize();
+
+		// Handle automatic resizing if dimensions are not fixed
+		if (this.options.width === undefined || this.options.height === undefined) {
+			this.resizeObserver = new ResizeObserver(() => {
+				this.render();
+			});
+			this.resizeObserver.observe(this.canvas);
+		}
+	}
+
+	/**
+	 * Update the chart data and re-render
+	 *
+	 * @param data - New array of data points
+	 * @public
+	 */
+	public setData(data: DataPoint[]): void {
+		this.data = [...data];
+		this.render();
+	}
+
+	/**
+	 * Add a single data point and re-render
+	 *
+	 * @param point - New data point to append
+	 * @public
+	 */
+	public update(point: DataPoint): void {
+		this.data.push(point);
+
+		// Keep only data within time window plus some buffer
+		const now = Date.now() / 1000;
+		const cutoff = now - this.options.timeWindow * 2;
+		this.data = this.data.filter((d) => d.timestamp >= cutoff);
+
+		this.render();
+	}
+
+	/**
+	 * Set individual options and re-render
+	 *
+	 * @param options - Partial options to update
+	 * @public
+	 */
+	public setOptions(options: PartialChartOptions): void {
+		this.options = {...this.options, ...options};
+		this.render();
+	}
+
+	/**
+	 * Internal resize handler
+	 * Handles High-DPI (Retina) scaling
 	 *
 	 * @private
 	 */
 	private _resize(): void {
-		const w = this.options.width ?? this.canvas.clientWidth;
-		const h = this.options.height ?? this.canvas.clientHeight;
-
-		// Set display size
-		this.canvas.style.width = `${w}px`;
-		this.canvas.style.height = `${h}px`;
-
-		// Set actual canvas resolution
 		const dpr = window.devicePixelRatio || 1;
-		this.canvas.width = w * dpr;
-		this.canvas.height = h * dpr;
+		const rect = this.canvas.getBoundingClientRect();
+
+		this.width = this.options.width ?? rect.width;
+		this.height = this.options.height ?? rect.height;
+
+		this.canvas.width = this.width * dpr;
+		this.canvas.height = this.height * dpr;
 
 		this.ctx.scale(dpr, dpr);
-		this.width = w;
-		this.height = h;
 	}
 
 	/**
-	 * Update chart with new time series data
-	 * Data is automatically sorted by timestamp in ascending order
-	 * Triggers immediate re-render of the chart
+	 * Calculate the plot area dimensions and position
+	 * Takes into account padding and axis labels
 	 *
-	 * @param data - Array of timestamp/value pairs
-	 * @public
-	 * @example
-	 * ```typescript
-	 * chart.setData([
-	 *   {timestamp: 1234567890, value: 45.2},
-	 *   {timestamp: 1234567891, value: 52.8},
-	 *   {timestamp: 1234567892, value: 48.1}
-	 * ]);
-	 * ```
-	 */
-	public setData(data: DataPoint[]): void {
-		this.data = data.toSorted((a, b) => a.timestamp - b.timestamp);
-		this.render();
-	}
-
-	/**
-	 * Add a single data point to the chart
-	 * Accumulates data and removes old points outside time window
-	 * Triggers immediate re-render
-	 *
-	 * @param dataPoint - Single timestamp/value pair to add
-	 * @public
-	 */
-	public update(dataPoint: DataPoint): void {
-		if (this.options.debug) {
-			console.log('╔══════════════════════════════════════════════════════════');
-			console.log('║ NTChart.update() CALLED');
-			console.log('║ New dataPoint: timestamp=' + dataPoint.timestamp.toFixed(3) + ', value=' + dataPoint.value.toString());
-			console.log('║ this.data.length BEFORE: ' + this.data.length.toString());
-		}
-
-		this.data.push(dataPoint);
-
-		if (this.options.debug) {
-			console.log('║ this.data.length AFTER push: ' + this.data.length.toString());
-		}
-
-		// Remove old data points outside time window
-		const now = Date.now() / 1000;
-		const cutoff = now - this.options.timeWindow;
-
-		if (this.options.debug) {
-			console.log('║ now: ' + now.toFixed(3) + ', cutoff: ' + cutoff.toFixed(3));
-			console.log('║ timeWindow: ' + this.options.timeWindow.toString());
-		}
-
-		this.data = this.data.filter((d) => d.timestamp >= cutoff);
-
-		if (this.options.debug) {
-			console.log('║ this.data.length AFTER filter: ' + this.data.length.toString());
-		}
-
-		// Sort by timestamp
-		this.data.sort((a, b) => a.timestamp - b.timestamp);
-
-		if (this.options.debug) {
-			console.log('║ Final this.data:');
-			for (const [i, d] of this.data.entries()) {
-				const age = (now - d.timestamp).toFixed(2);
-				console.log('║   [' + i.toString() + '] timestamp=' + d.timestamp.toFixed(3) + ', value=' + d.value.toFixed(1) + ', age=' + age + 's');
-			}
-			console.log('╚══════════════════════════════════════════════════════════');
-		}
-
-		this.render();
-	}
-
-	/**
-	 * Calculate plot area dimensions and position
-	 * Accounts for borders, axis labels, and padding
-	 * Plot area is the region where bars are actually drawn
-	 *
-	 * @returns Plot area coordinates and dimensions
 	 * @private
+	 * @returns Plot area metrics
 	 */
 	private _getPlotArea(): PlotArea {
-		const padding = 5;
+		const padding = 10;
 		const yLabelWidth = this.options.yAxisLabel ? 30 : 10;
 		const xLabelHeight = this.options.xAxisLabel ? 20 : 10;
 		const borderOffset = this.options.border ? this.options.borderWidth : 0;
@@ -329,138 +261,105 @@ export class NTChart {
 	 */
 	public render(): void {
 		this._resize();
-		this.ctx.clearRect(0, 0, this.width, this.height);
+		this._renderBackground();
 
-		// Background
+		const plotArea = this._getPlotArea();
+		const {yMin, yRange} = this._getYScale();
+		const {visible, barStep, maxBars} = this._getVisibleData(plotArea.plotWidth);
+
+		if (this.options.debug) {
+			this._logRenderStats(plotArea, barStep, maxBars, visible);
+		}
+
+		if (this.options.gridLines) {
+			this._renderGrid(plotArea);
+		}
+
+		this._renderBars(visible, plotArea, yMin, yRange, barStep);
+
+		if (this.options.border) {
+			this._renderBorder();
+		}
+
+		this._renderLabels();
+	}
+
+	private _renderBackground(): void {
+		this.ctx.clearRect(0, 0, this.width, this.height);
 		this.ctx.fillStyle = this.options.backgroundColor;
 		this.ctx.fillRect(0, 0, this.width, this.height);
+	}
 
-		const {plotX, plotY, plotWidth, plotHeight} = this._getPlotArea();
-
-		// Determine Y scale
+	private _getYScale(): {yMin: number; yMax: number; yRange: number} {
 		const yMax = this.options.yMax === 'auto' ? Math.max(...this.data.map((d) => d.value), 1) : this.options.yMax;
 		const yMin = this.options.yMin;
 		const yRange = yMax - yMin;
+		return {yMin, yMax, yRange};
+	}
 
-		// Calculate how many bars fit
+	private _getVisibleData(plotWidth: number): {visible: DataPoint[]; barStep: number; maxBars: number} {
 		const barStep = this.options.barWidth + this.options.gapWidth;
-		const maxBars = Math.floor(plotWidth / barStep);
+		const maxBars = Math.max(0, Math.floor(plotWidth / barStep));
 
-		// Filter data to time window and take last maxBars
 		const now = Date.now() / 1000;
 		const cutoff = now - this.options.timeWindow;
 
 		const filtered = this.data.filter((d) => d.timestamp >= cutoff);
+		const visible = maxBars > 0 ? filtered.slice(-maxBars) : [];
 
-		const visible = filtered.slice(-maxBars);
+		return {visible, barStep, maxBars};
+	}
 
-		if (this.options.debug) {
-			console.log('╔══════════════════════════════════════════════════════════');
-			console.log('║ NTChart.render()');
-			console.log(
-				'║ plotX=' + plotX.toString() + ', plotY=' + plotY.toString() + ', plotWidth=' + plotWidth.toString() + ', plotHeight=' + plotHeight.toString(),
-			);
-			console.log('║ barWidth=' + this.options.barWidth.toString() + ', gapWidth=' + this.options.gapWidth.toString() + ', barStep=' + barStep.toString());
-			console.log('║ maxBars=' + maxBars.toString());
-			console.log(
-				'║ this.data.length=' +
-					this.data.length.toString() +
-					', filtered.length=' +
-					filtered.length.toString() +
-					', visible.length=' +
-					visible.length.toString(),
-			);
-			console.log('║ now=' + now.toFixed(3) + ', cutoff=' + cutoff.toFixed(3));
-			console.log('║ Visible data:');
-			for (const [i, d] of visible.entries()) {
-				const age = (now - d.timestamp).toFixed(2);
-				console.log('║   [' + i.toString() + '] timestamp=' + d.timestamp.toFixed(3) + ', value=' + d.value.toFixed(1) + ', age=' + age + 's');
-			}
-			console.log('╚══════════════════════════════════════════════════════════');
+	private _renderGrid(plotArea: PlotArea): void {
+		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
+		this.ctx.strokeStyle = this.options.gridColor;
+		this.ctx.lineWidth = this.options.gridLineWidth;
+
+		// Horizontal grid (4 lines creating 5 sections)
+		for (let i = 0; i <= 4; i++) {
+			const y = plotY + (plotHeight / 4) * i;
+			this.ctx.beginPath();
+			this.ctx.moveTo(plotX, y);
+			this.ctx.lineTo(plotX + plotWidth, y);
+			this.ctx.stroke();
 		}
 
-		// Grid lines
-		if (this.options.gridLines) {
-			this.ctx.strokeStyle = this.options.gridColor;
-			this.ctx.lineWidth = this.options.gridLineWidth;
-
-			// Horizontal grid (4 lines creating 5 sections)
-			for (let i = 0; i <= 4; i++) {
-				const y = plotY + (plotHeight / 4) * i;
-				this.ctx.beginPath();
-				this.ctx.moveTo(plotX, y);
-				this.ctx.lineTo(plotX + plotWidth, y);
-				this.ctx.stroke();
-			}
-
-			// Vertical grid (~10 lines)
-			const vCount = 10;
-			for (let i = 0; i <= vCount; i++) {
-				const x = plotX + (plotWidth / vCount) * i;
-				this.ctx.beginPath();
-				this.ctx.moveTo(x, plotY);
-				this.ctx.lineTo(x, plotY + plotHeight);
-				this.ctx.stroke();
-			}
+		// Vertical grid (~10 lines)
+		const vCount = 10;
+		for (let i = 0; i <= vCount; i++) {
+			const x = plotX + (plotWidth / vCount) * i;
+			this.ctx.beginPath();
+			this.ctx.moveTo(x, plotY);
+			this.ctx.lineTo(x, plotY + plotHeight);
+			this.ctx.stroke();
 		}
+	}
 
-		// Draw bars with TIME-BASED positioning for true scrolling effect
-		// Newest data at right edge, older data at left
+	private _renderBars(visible: DataPoint[], plotArea: PlotArea, yMin: number, yRange: number, barStep: number): void {
+		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
 		this.ctx.fillStyle = this.options.barColor;
 
-		if (visible.length > 0) {
-			if (this.options.debug) {
-				console.log('╔══════════════════════════════════════════════════════════');
-				console.log('║ Drawing bars:');
-				console.log('║ visible.length=' + visible.length.toString() + ', maxBars=' + maxBars.toString());
-				console.log(
-					'║ barStep=' + barStep.toString() + ' (barWidth=' + this.options.barWidth.toString() + ' + gapWidth=' + this.options.gapWidth.toString() + ')',
-				);
-				console.log('║ rightEdge should be at x=' + (plotX + plotWidth).toFixed(1));
-			}
+		if (visible.length === 0) return;
 
-			// Position bars by index from right to left
-			// Newest bar (last in array) at rightmost position
-			for (const [i, d] of visible.entries()) {
-				// Calculate position: start from right edge, go left by index
-				const barIndex = visible.length - 1 - i;
-				const xPos = plotX + plotWidth - barStep * (barIndex + 1);
-				const normalized = (d.value - yMin) / yRange;
-				const barHeight = Math.max(1, normalized * plotHeight);
-				const yPos = plotY + plotHeight - barHeight;
+		for (const [i, d] of visible.entries()) {
+			const barIndex = visible.length - 1 - i;
+			const xPos = plotX + plotWidth - barStep * (barIndex + 1);
+			const normalized = (d.value - yMin) / yRange;
+			const barHeight = Math.max(1, normalized * plotHeight);
+			const yPos = plotY + plotHeight - barHeight;
 
-				if (this.options.debug) {
-					console.log(
-						'║ [' +
-							i.toString() +
-							'] barIndex=' +
-							barIndex.toString() +
-							', xPos=' +
-							xPos.toFixed(1) +
-							', value=' +
-							d.value.toFixed(1) +
-							', timestamp=' +
-							d.timestamp.toFixed(3),
-					);
-				}
-
-				this.ctx.fillRect(xPos, yPos, this.options.barWidth, barHeight);
-			}
-
-			if (this.options.debug) {
-				console.log('╚══════════════════════════════════════════════════════════');
-			}
+			this.ctx.fillRect(xPos, yPos, this.options.barWidth, barHeight);
 		}
+	}
 
-		// Border
-		if (this.options.border) {
-			this.ctx.strokeStyle = this.options.borderColor;
-			this.ctx.lineWidth = this.options.borderWidth;
-			const offset = this.options.borderWidth / 2;
-			this.ctx.strokeRect(offset, offset, this.width - this.options.borderWidth, this.height - this.options.borderWidth);
-		}
+	private _renderBorder(): void {
+		this.ctx.strokeStyle = this.options.borderColor;
+		this.ctx.lineWidth = this.options.borderWidth;
+		const offset = this.options.borderWidth / 2;
+		this.ctx.strokeRect(offset, offset, this.width - this.options.borderWidth, this.height - this.options.borderWidth);
+	}
 
-		// Y-axis label
+	private _renderLabels(): void {
 		if (this.options.yAxisLabel) {
 			this.ctx.fillStyle = '#ffffff';
 			this.ctx.font = '12px monospace';
@@ -481,13 +380,35 @@ export class NTChart {
 			this.ctx.restore();
 		}
 
-		// X-axis label
 		if (this.options.xAxisLabel) {
 			this.ctx.fillStyle = '#ffffff';
 			this.ctx.font = '12px monospace';
 			this.ctx.textAlign = 'center';
 			this.ctx.fillText(this.options.xAxisLabel, this.width / 2, this.height - 5);
 		}
+	}
+
+	private _logRenderStats(plotArea: PlotArea, barStep: number, maxBars: number, visible: DataPoint[]): void {
+		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
+		const now = Date.now() / 1000;
+		const cutoff = now - this.options.timeWindow;
+
+		console.log('╔══════════════════════════════════════════════════════════');
+		console.log('║ NTChart.render()');
+		console.log(`║ plotX=${plotX.toString()}, plotY=${plotY.toString()}, plotWidth=${plotWidth.toString()}, plotHeight=${plotHeight.toString()}`);
+		console.log(`║ barWidth=${this.options.barWidth.toString()}, gapWidth=${this.options.gapWidth.toString()}, barStep=${barStep.toString()}`);
+		console.log(`║ maxBars=${maxBars.toString()}`);
+		console.log(`║ data.length=${this.data.length.toString()}, visible.length=${visible.length.toString()}`);
+		console.log(`║ now=${now.toFixed(3)}, cutoff=${cutoff.toFixed(3)}`);
+		console.log('║ Drawing bars:');
+
+		for (const [i, d] of visible.entries()) {
+			const barIndex = visible.length - 1 - i;
+			const xPos = plotX + plotWidth - barStep * (barIndex + 1);
+			const age = (now - d.timestamp).toFixed(2);
+			console.log(`║   [${i.toString()}] barIndex=${barIndex.toString()}, xPos=${xPos.toFixed(1)}, value=${d.value.toFixed(1)}, age=${age}s`);
+		}
+		console.log('╚══════════════════════════════════════════════════════════');
 	}
 
 	/**
@@ -497,6 +418,8 @@ export class NTChart {
 	 * @public
 	 */
 	public destroy(): void {
-		/* empty */
+		if (this.resizeObserver) {
+			this.resizeObserver.disconnect();
+		}
 	}
 }

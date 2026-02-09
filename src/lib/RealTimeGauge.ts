@@ -1,10 +1,6 @@
 // cpu-gauge.ts
 
-export type RealTimeGaugeConfig = {
-	/**
-	 * Canvas element to render into
-	 */
-	canvas: HTMLCanvasElement;
+export type RealTimeGaugeOptions = {
 	/**
 	 * Fixed dimensions or 'fill' to match canvas element size
 	 */
@@ -40,9 +36,13 @@ export type RealTimeGaugeConfig = {
 	debug?: boolean;
 };
 
+// Kept for backward compatibility if needed, though we are refactoring
+export type RealTimeGaugeConfig = RealTimeGaugeOptions & {canvas: HTMLCanvasElement};
+
 export class RealTimeGauge {
 	private ctx: CanvasRenderingContext2D;
-	private config: Required<Omit<RealTimeGaugeConfig, 'colorThresholds' | 'barSize'>> & {
+	private canvas: HTMLCanvasElement;
+	private config: Required<Omit<RealTimeGaugeOptions, 'colorThresholds' | 'barSize'>> & {
 		colorThresholds: {threshold: number; color: string}[];
 		barSize: number | undefined;
 	};
@@ -50,14 +50,16 @@ export class RealTimeGauge {
 	private resizeObserver?: ResizeObserver;
 
 	/**
-	 * @param config - Configuration options
+	 * @param canvas - Canvas element to render into
+	 * @param options - Configuration options
 	 */
-	constructor(config: RealTimeGaugeConfig) {
-		const ctx = config.canvas.getContext('2d');
+	constructor(canvas: HTMLCanvasElement, options: RealTimeGaugeOptions = {}) {
+		const ctx = canvas.getContext('2d');
 		if (!ctx) {
 			throw new Error('Failed to get 2D context');
 		}
 		this.ctx = ctx;
+		this.canvas = canvas;
 
 		const defaultThresholds = [
 			{threshold: 70, color: '#00ff00'},
@@ -66,15 +68,14 @@ export class RealTimeGauge {
 		];
 
 		this.config = {
-			canvas: config.canvas,
-			size: config.size ?? 'fill',
-			backgroundColor: config.backgroundColor ?? '#000000',
-			textColor: config.textColor ?? '#00ff00',
-			colorThresholds: config.colorThresholds ?? defaultThresholds,
-			orientation: config.orientation ?? 'vertical',
-			barSize: config.barSize,
-			showPercentage: config.showPercentage ?? true,
-			debug: config.debug ?? false,
+			size: options.size ?? 'fill',
+			backgroundColor: options.backgroundColor ?? '#000000',
+			textColor: options.textColor ?? '#00ff00',
+			colorThresholds: options.colorThresholds ?? defaultThresholds,
+			orientation: options.orientation ?? 'vertical',
+			barSize: options.barSize,
+			showPercentage: options.showPercentage ?? true,
+			debug: options.debug ?? false,
 		};
 
 		this.config.colorThresholds.sort((a, b) => a.threshold - b.threshold);
@@ -91,10 +92,10 @@ export class RealTimeGauge {
 					this._onResize();
 				},
 			);
-			this.resizeObserver.observe(this.config.canvas);
+			this.resizeObserver.observe(this.canvas);
 		} else {
-			this.config.canvas.width = this.config.size.width;
-			this.config.canvas.height = this.config.size.height;
+			this.canvas.width = this.config.size.width;
+			this.canvas.height = this.config.size.height;
 		}
 		this.updateCanvasSize();
 	}
@@ -110,19 +111,17 @@ export class RealTimeGauge {
 			console.log(`║ RealTimeGauge.updateCanvasSize() dpr=${dpr}`);
 		}
 		if (this.config.size === 'fill') {
-			const rect = this.config.canvas.getBoundingClientRect();
-			this.config.canvas.width = rect.width * dpr;
-			this.config.canvas.height = rect.height * dpr;
+			const rect = this.canvas.getBoundingClientRect();
+			this.canvas.width = rect.width * dpr;
+			this.canvas.height = rect.height * dpr;
 			if (this.config.debug) {
-				console.log(`║   size='fill', rect=${rect.width}x${rect.height}, canvas=${this.config.canvas.width}x${this.config.canvas.height}`);
+				console.log(`║   size='fill', rect=${rect.width}x${rect.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
 			}
 		} else {
-			this.config.canvas.width = this.config.size.width * dpr;
-			this.config.canvas.height = this.config.size.height * dpr;
+			this.canvas.width = this.config.size.width * dpr;
+			this.canvas.height = this.config.size.height * dpr;
 			if (this.config.debug) {
-				console.log(
-					`║   size=fixed, config=${this.config.size.width}x${this.config.size.height}, canvas=${this.config.canvas.width}x${this.config.canvas.height}`,
-				);
+				console.log(`║   size=fixed, config=${this.config.size.width}x${this.config.size.height}, canvas=${this.canvas.width}x${this.canvas.height}`);
 			}
 		}
 		this.ctx.scale(dpr, dpr);
@@ -150,7 +149,7 @@ export class RealTimeGauge {
 	}
 
 	private render(): void {
-		const {width, height} = this.config.canvas;
+		const {width, height} = this.canvas;
 		const ctx = this.ctx;
 
 		ctx.fillStyle = this.config.backgroundColor;
