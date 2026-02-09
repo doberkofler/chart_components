@@ -1,4 +1,4 @@
-# Agent Guide - Windows Style CPU Usage Chart Component
+# Agent Guide - Chart Component
 
 This document provides instructions for agentic coding agents operating in this repository. Follow these guidelines to maintain code quality and consistency.
 
