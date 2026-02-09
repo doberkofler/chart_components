@@ -444,27 +444,43 @@ document.querySelector('#reset-config')?.addEventListener('click', () => {
 		intervalId = undefined;
 		if (toggleButton) toggleButton.textContent = 'Start';
 	}
+
+	// Remove all stored preferences from localStorage
+	localStorage.removeItem(STORAGE_KEY);
+
+	// Reset global state to initial defaults
+	state.activeChartType = 'cpu-gauge';
 	state.interval = DEFAULT_INTERVAL;
-	const defaultSize = DEFAULT_CONTAINER_SIZES[state.activeChartType];
-	if (defaultSize) {
-		state.containerSizes[state.activeChartType] = structuredClone(defaultSize);
-	}
-	const defaultSettings = DEFAULT_SETTINGS[state.activeChartType];
+	state.globalDebug = false;
+	state.chartSettings = structuredClone(DEFAULT_SETTINGS);
+	state.containerSizes = structuredClone(DEFAULT_CONTAINER_SIZES);
+
+	// Reset data array
+	data.length = 0;
+
+	// Reset UI components
 	if (intervalInput) intervalInput.value = state.interval.toString();
-	state.chartSettings[state.activeChartType] = structuredClone(defaultSettings);
 	if (settingsEditor) settingsEditor.value = JSON.stringify(state.chartSettings[state.activeChartType], undefined, 2);
+
+	const defaultSize = state.containerSizes[state.activeChartType];
 	if (defaultSize && chartHost) {
 		chartHost.style.width = defaultSize.width;
 		chartHost.style.height = defaultSize.height;
 		chartHost.style.top = defaultSize.top;
 		chartHost.style.left = defaultSize.left;
 	}
+
 	if (dataDisplay) {
 		dataDisplay.innerHTML = '<span class="data-placeholder">No data yet</span>';
 	}
-	data.length = 0;
+
+	// Update nav items
+	for (const item of document.querySelectorAll('.nav-item')) {
+		const element = item as HTMLElement;
+		element.classList.toggle('active', element.dataset.chart === state.activeChartType);
+	}
+
 	syncInputs();
-	saveState();
 	initChart();
 });
 
