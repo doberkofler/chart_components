@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {HistoryChart} from '../src/lib/HistoryChart.ts';
+import {HistoryChart} from '../../src/lib/HistoryChart.ts';
 
 describe('CPUHistory', () => {
 	let canvas: HTMLCanvasElement;
@@ -134,6 +134,28 @@ describe('CPUHistory', () => {
 		history.updateMulti({timestamp: 1001, values: [15, 25]});
 
 		expect(strokeSpy).toHaveBeenCalled();
+		history.destroy();
+	});
+
+	it('should handle debug mode logging', () => {
+		const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {
+			/* Mock */
+		});
+		const history = new HistoryChart(canvas, {debug: true});
+		history.update({timestamp: 1000, value: 50});
+		expect(consoleSpy).toHaveBeenCalled();
+		history.destroy();
+	});
+
+	it('should handle multi-cpu data points with single data point values', () => {
+		const history = new HistoryChart(canvas);
+		const ctx = (history as unknown as {ctx: CanvasRenderingContext2D}).ctx;
+		const lineToSpy = vi.spyOn(ctx, 'lineTo');
+
+		history.updateMulti({timestamp: 1000, values: [10]});
+		history.updateMulti({timestamp: 1001, values: [20]});
+
+		expect(lineToSpy).toHaveBeenCalled();
 		history.destroy();
 	});
 });

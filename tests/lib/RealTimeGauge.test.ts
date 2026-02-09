@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {RealTimeGauge} from '../src/lib/RealTimeGauge.ts';
+import {RealTimeGauge} from '../../src/lib/RealTimeGauge.ts';
 
 describe('CPUGauge', () => {
 	let canvas: HTMLCanvasElement;
@@ -170,6 +170,39 @@ describe('CPUGauge', () => {
 			],
 		});
 		gauge.update(69.9);
+		expect(gauge).toBeDefined();
+		gauge.destroy();
+	});
+
+	it('should handle debug mode logging', () => {
+		const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {
+			/* Mock */
+		});
+		const gauge = new RealTimeGauge(canvas, {
+			debug: true,
+			size: {width: 200, height: 200},
+		});
+		gauge.update(50);
+		expect(consoleSpy).toHaveBeenCalled();
+		gauge.destroy();
+	});
+
+	it('should log debug messages in horizontal orientation', () => {
+		const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {
+			/* Mock */
+		});
+		const gauge = new RealTimeGauge(canvas, {
+			debug: true,
+			orientation: 'horizontal',
+		});
+		gauge.update(75);
+		expect(consoleSpy).toHaveBeenCalled();
+		gauge.destroy();
+	});
+
+	it('should handle orientation updates', () => {
+		const gauge = new RealTimeGauge(canvas, {orientation: 'vertical'});
+		gauge.update(50);
 		expect(gauge).toBeDefined();
 		gauge.destroy();
 	});

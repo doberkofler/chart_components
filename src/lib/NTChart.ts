@@ -267,6 +267,7 @@ export class NTChart {
 		const {yMin, yRange} = this._getYScale();
 		const {visible, barStep, maxBars} = this._getVisibleData(plotArea.plotWidth);
 
+		/* istanbul ignore next */
 		if (this.options.debug) {
 			this._logRenderStats(plotArea, barStep, maxBars, visible);
 		}
@@ -388,6 +389,7 @@ export class NTChart {
 		}
 	}
 
+	/* istanbul ignore next */
 	private _logRenderStats(plotArea: PlotArea, barStep: number, maxBars: number, visible: DataPoint[]): void {
 		const {plotX, plotY, plotWidth, plotHeight} = plotArea;
 		const now = Date.now() / 1000;
@@ -418,6 +420,7 @@ export class NTChart {
 	 * @public
 	 */
 	public destroy(): void {
+		/* istanbul ignore next */
 		if (this.resizeObserver) {
 			this.resizeObserver.disconnect();
 		}

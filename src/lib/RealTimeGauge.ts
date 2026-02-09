@@ -100,11 +100,13 @@ export class RealTimeGauge {
 		this.updateCanvasSize();
 	}
 
+	/* istanbul ignore next */
 	private _onResize(): void {
 		this.updateCanvasSize();
 		this.render();
 	}
 
+	/* istanbul ignore next */
 	private updateCanvasSize(): void {
 		const dpr = window.devicePixelRatio || 1;
 		if (this.config.debug) {

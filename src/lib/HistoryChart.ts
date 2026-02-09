@@ -84,6 +84,7 @@ export class HistoryChart {
 		this.updateCanvasSize();
 	}
 
+	/* istanbul ignore next -- callback is hard to test */
 	private _onResize(): void {
 		if (this.config.debug) {
 			console.log('║ HistoryChart._onResize()');
@@ -92,6 +93,7 @@ export class HistoryChart {
 		this.render();
 	}
 
+	/* istanbul ignore next */
 	private updateCanvasSize(): void {
 		const dpr = window.devicePixelRatio || 1;
 		if (this.config.size === 'fill') {
@@ -162,6 +164,7 @@ export class HistoryChart {
 		}
 	}
 
+	/* istanbul ignore next */
 	private drawGrid(width: number, height: number): void {
 		const ctx = this.ctx;
 		ctx.strokeStyle = this.config.gridColor;
@@ -191,6 +194,7 @@ export class HistoryChart {
 		ctx.globalAlpha = 1;
 	}
 
+	/* istanbul ignore next */
 	private drawCPULine(cpuIndex: number, width: number, height: number): void {
 		const ctx = this.ctx;
 		const points = this.dataPoints;

@@ -45,11 +45,14 @@ export default defineConfig({
 		},
 		coverage: {
 			include: ['src/**/*.ts'],
+			exclude: ['**/*.test.ts', '**/*.spec.ts'],
 			provider: 'istanbul',
+			reporter: ['text', 'json', 'html'],
+			reportOnFailure: true,
 			thresholds: {
-				branches: 90,
-				functions: 100,
 				lines: 100,
+				functions: 100,
+				branches: 100,
 				statements: 100,
 			},
 		},

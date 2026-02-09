@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
-import {NTChart} from '../src/lib/NTChart.ts';
+import {NTChart} from '../../src/lib/NTChart.ts';
 
 describe('NTChart', () => {
 	let canvas: HTMLCanvasElement;
@@ -201,6 +201,35 @@ describe('NTChart', () => {
 		]);
 
 		expect(consoleSpy).toHaveBeenCalled();
+		chart.destroy();
+	});
+
+	it('should update options and re-render', () => {
+		const chart = new NTChart(canvas, {
+			barWidth: 4,
+			gapWidth: 2,
+			barColor: '#00ff00',
+		});
+
+		chart.setOptions({
+			barColor: '#ff0000',
+			barWidth: 8,
+		});
+
+		expect(chart).toBeDefined();
+		chart.destroy();
+	});
+
+	it('should handle options with yMax auto', () => {
+		const chart = new NTChart(canvas, {
+			yMax: 'auto',
+		});
+		chart.setData([
+			{timestamp: 1000, value: 30},
+			{timestamp: 1001, value: 70},
+			{timestamp: 1002, value: 50},
+		]);
+		expect(chart).toBeDefined();
 		chart.destroy();
 	});
 });

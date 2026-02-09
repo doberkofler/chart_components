@@ -1,6 +1,5 @@
 import js from '@eslint/js';
 import jsdoc from 'eslint-plugin-jsdoc';
-import node from 'eslint-plugin-n';
 import promise from 'eslint-plugin-promise';
 import regexp from 'eslint-plugin-regexp';
 import sonarjs from 'eslint-plugin-sonarjs';
@@ -16,7 +15,6 @@ export default tseslint.config(
 	unicorn.configs.recommended,
 	sonarjs.configs.recommended,
 	promise.configs['flat/recommended'],
-	node.configs['flat/recommended-module'],
 	{
 		languageOptions: {
 			parserOptions: {

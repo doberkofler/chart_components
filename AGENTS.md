@@ -21,6 +21,7 @@ This project uses **Vitest** for testing.
 - **Watch mode:** `npx vitest path/to/file.test.ts`
 - **Coverage:** `npm run test:coverage`
 - **UI Mode:** `npm run test:ui`
+- **100% Coverage Required:** All tests must maintain 100% statement coverage. CI will fail if coverage drops below 100%.
 
 ### CI/CD
 - **Full Check:** `npm run ci` runs typechecking, linting, format checks, and tests with coverage. Ensure this passes before submitting.
